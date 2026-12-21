@@ -1,0 +1,7 @@
+听记 0.1.0 · 本机个人测试
+语音识别与说话人分离依赖以下项目。权重许可须单独核对，本包仅供本机测试。
+sherpa-onnx v2.0.4   https://github.com/k2-fsa/sherpa-onnx
+ONNX Runtime   https://github.com/microsoft/onnxruntime
+SenseVoice   https://github.com/FunAudioLLM/SenseVoice
+3D-Speaker   https://github.com/modelscope/3D-Speaker
+pyannote segmentation 3.0   https://huggingface.co/pyannote/segmentation-3.0

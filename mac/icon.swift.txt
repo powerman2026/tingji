@@ -1,0 +1,21 @@
+import AppKit
+let dir=URL(fileURLWithPath:"vendor/TingJi.iconset")
+try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+for n in [16,32,128,256,512] {
+ for k in [1,2] {
+    let w=n*k
+    let rep=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:w,pixelsHigh:w,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
+    NSGraphicsContext.current=NSGraphicsContext(bitmapImageRep:rep)
+    let u=CGFloat(w)/100
+    let rect=NSRect(x:8*u,y:8*u,width:84*u,height:84*u)
+    let bg=NSBezierPath(roundedRect:rect,xRadius:19*u,yRadius:19*u)
+    NSGradient(starting:NSColor(red:0.03,green:0.61,blue:0.53,alpha:1),ending:NSColor(red:0.01,green:0.31,blue:0.32,alpha:1))!.draw(in:bg,angle:-80)
+    for (i,v) in [13,30,49,24,37,14].enumerated(){
+        let h=CGFloat(v)*u
+        NSColor.white.setFill()
+        NSBezierPath(roundedRect:NSRect(x:(24.5+CGFloat(i)*9)*u,y:50*u-h/2,width:6*u,height:h),xRadius:3*u,yRadius:3*u).fill()
+    }
+    let name="icon_\(n)x\(n)"+(k==2 ? "@2x":"")+".png"
+    try rep.representation(using:.png,properties:[:])!.write(to:dir.appendingPathComponent(name))
+ }
+}

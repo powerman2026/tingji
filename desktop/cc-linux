@@ -1,0 +1,3 @@
+#!/bin/bash
+sys="$(dirname "$0")/sys"
+exec /opt/homebrew/opt/llvm/bin/clang --target=x86_64-linux-gnu --sysroot="$sys" -Wno-unused-command-line-argument -fuse-ld=/opt/homebrew/bin/ld.lld "$@"

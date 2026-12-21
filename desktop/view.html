@@ -1,0 +1,338 @@
+<div class="shell" @click="s.menu=false" @keydown.esc="!s.phase && modal('')">
+  <aside>
+    <header>
+      <b class="logo"><IAudioLines /></b><strong>听记</strong
+      ><button
+        class="end"
+        title="总结设置"
+        @click="settings"
+        :disabled="s.phase||s.record"
+      >
+        <ISettings2 />
+      </button>
+    </header>
+    <div class="flex">
+      <button
+        class="primary grow"
+        @click="modal('record')"
+        :disabled="s.phase||s.record"
+      >
+        <IMic /> 新建录音
+      </button>
+      <button
+        class="box"
+        title="导入音频"
+        @click="pick"
+        :disabled="s.phase||s.record"
+      >
+        <IDownload />
+      </button>
+    </div>
+    <label class="search"
+      ><ISearch /><input
+        type="search"
+        v-model="s.q"
+        placeholder="搜索会议、原文或纪要"
+    /></label>
+    <div class="flex muted small">
+      会议记录 <span class="end">{{filtered.length}}</span>
+    </div>
+    <nav>
+      <button
+        v-for="x in filtered"
+        :key="x.id"
+        :class="{selected:x.id===s.id}"
+        @click="select(x.id)"
+        :disabled="s.phase||s.record"
+      >
+        <strong>{{x.title}}</strong>
+        <span class="snippet"
+          >{{x.summary.replace(/^会议概览/,'').trim()||x.lines[0]?.text||x.error||'转写中'}}</span
+        >
+        <small
+          >{{date(x.date)}}
+          <span class="end">{{stamp(x.duration)}}</span></small
+        >
+      </button>
+      <div class="none" v-if="!filtered.length">
+        {{s.q?'没有匹配的会议':'还没有会议'}}
+      </div>
+    </nav>
+    <button class="status" @click="settings" :disabled="s.phase||s.record">
+      <IShieldCheck />{{s.config.automatic?s.config.model:'本地转写 · 手动总结'}}<IChevronRight class="end" />
+    </button>
+  </aside>
+  <main>
+    <section class="center" v-if="s.record||!m">
+      <div v-if="s.record" class="red">
+        {{s.meter.paused?'已暂停':'● 正在录音'}}
+      </div>
+      <div v-if="s.record" class="timer">{{stamp(s.meter.seconds)}}</div>
+      <div class="wave">
+        <i
+          v-for="i in 83"
+          :key="i"
+          :style="{height:bar(i),opacity:.25+.75*Math.sin(i*Math.PI/84)}"
+        ></i>
+      </div>
+      <template v-if="!s.record">
+        <h1>记录第一场会议</h1>
+        <p>
+          用麦克风录音，或导入已有音频。<br />听记会在这台电脑上识别发言人并整理逐字稿。
+        </p>
+        <div class="flex">
+          <button
+            class="primary"
+            @click="modal('record')"
+            :disabled="!!s.phase"
+          >
+            <IMic />开始录音</button
+          ><button @click="pick" :disabled="!!s.phase">
+            <IFolderOpen />导入音频
+          </button>
+        </div>
+        <button class="muted" @click="pick(true)" :disabled="!!s.phase">
+          体验双人会议示例 <IChevronRight />
+        </button>
+      </template>
+      <template v-else>
+        <div class="flex">
+          <button @click="pause" :disabled="!!s.phase">
+            <IPlay v-if="s.meter.paused" /><IPause
+              v-else
+            />{{s.meter.paused?'继续':'暂停'}}
+          </button>
+          <button class="primary" @click="finish" :disabled="!!s.phase">
+            <ISquare />结束并转写
+          </button>
+        </div>
+        <p>仅采集麦克风声音</p>
+      </template>
+    </section>
+    <template v-else>
+      <header>
+        <h1>{{m.title}}</h1>
+        <button @click="rename(null)" :disabled="!!s.phase" title="编辑名称">
+          <IPencil />
+        </button>
+        <div class="end flex">
+          <button
+            v-if="m.lines.length"
+            @click="modal('summary')"
+            :disabled="!!s.phase"
+            class="box"
+          >
+            {{m.summary?'重新总结':'生成纪要'}}
+          </button>
+          <button @click.stop="s.menu=!s.menu" :disabled="!!s.phase">
+            更多<IChevronDown />
+          </button>
+          <div class="dropdown" v-if="s.menu">
+            <button @click="s.count=m.count;modal('rerun')">
+              <IRotateCcw />重新转写
+            </button>
+            <button @click="modify('open')">
+              <IFolderOpen />打开所在文件夹
+            </button>
+            <button class="red" @click="modal('remove')">
+              <ITrash2 />移到回收站
+            </button>
+          </div>
+        </div>
+      </header>
+      <div class="flex muted meta">
+        <IClock3 />{{new Date(m.date*1000).toLocaleString('zh-CN')}}
+        <template v-if="people"> · {{people}} 位发言人</template>
+      </div>
+      <div v-if="file" class="player">
+        <button class="round" @click="play()" :title="s.playing?'暂停':'播放'">
+          <IPause v-if="s.playing" /><IPlay v-else />
+        </button>
+        {{stamp(s.time)}}<input
+          type="range"
+          min="0"
+          :max="m.duration"
+          step=".1"
+          :value="s.time"
+          @change="play(Number($event.target.value))"
+        />{{stamp(m.duration)}}
+      </div>
+      <div class="warning" v-if="m.error&&!s.phase">
+        {{m.error}}<button
+          class="end"
+          @click="m.lines.length?modal('summary'):job('转写中',()=>transcribe())"
+        >
+          重试
+        </button>
+      </div>
+      <div class="tabs" v-if="m.lines.length">
+        <button
+          v-for="(t,i) in ['会议纪要','逐字稿']"
+          :class="{active:s.tab===i}"
+          @click="s.tab=i"
+        >
+          {{t}}
+        </button>
+        <button class="end" @click="copy" :disabled="!s.tab&&!m.summary">
+          <ICopy />复制
+        </button>
+      </div>
+      <article v-if="!s.tab&&m.lines.length" :key="m.id">
+        <template v-if="m.summary">
+          <div
+            v-for="(r,i) in rows"
+            class="row"
+            :class="{heading:r.heading}"
+            :key="i"
+          >
+            {{r.line}}<button
+              v-if="r.t!=null"
+              class="end"
+              @click="play(r.t)"
+              title="回听"
+            >
+              <IPlay />
+            </button>
+          </div>
+          <p class="small">由 {{m.model}} 生成 · 请回听核对</p>
+        </template>
+        <div v-else-if="!s.phase">
+          <h2>生成会议纪要</h2>
+          <p>用 {{s.config.model}} 整理会议概览、关键结论和行动事项。</p>
+          <button class="primary" @click="modal('summary')">生成纪要</button>
+        </div>
+      </article>
+      <article v-else-if="s.tab" :key="'text'+m.id">
+        <div class="speech" v-for="(l,i) in m.lines" :key="i">
+          <div class="flex">
+            <button
+              @click="rename(l.speaker)"
+              :disabled="!l.speaker||!!s.phase"
+              title="修改发言人姓名"
+            >
+              <IUserRound />{{name(l.speaker)}}</button
+            ><button @click="play(l.start)"><IPlay />{{stamp(l.start)}}</button>
+          </div>
+          {{l.text}}
+        </div>
+      </article>
+    </template>
+    <div v-if="s.phase&&!s.dialog" class="phase"><i />{{s.phase}}</div>
+    <div v-if="s.warn&&!s.dialog&&m?.error!==s.warn" class="warning">
+      {{s.warn}}<button @click="s.warn=''" class="end"><IX /></button>
+    </div>
+  </main>
+  <div class="veil" v-if="s.dialog">
+    <section class="panel">
+      <header>
+        <h2>
+          {{({name:s.speaker==null?'编辑会议名称':'批量修改发言人姓名',summary:'发送逐字稿生成纪要？',record:'开始麦克风录音？',settings:'总结设置',remove:'将会议和录音移到回收站？',rerun:'重新转写'})[s.dialog]}}
+        </h2>
+        <button class="end" @click="modal('')" :disabled="!!s.phase">
+          <IX />
+        </button>
+      </header>
+      <fieldset :disabled="!!s.phase">
+        <template v-if="s.dialog==='settings'">
+          <p>
+            转写和分人在本机完成。仅将逐字稿发送至总结服务，Magpie
+            可能转发至上游。
+          </p>
+          <label
+            >接口地址 · OpenAI 兼容
+            <input
+              v-model.trim="s.form.base"
+              @input="s.form.key='';s.form.clear=false;s.form.automatic=false"
+              placeholder="http://127.0.0.1:3425/v1"
+          /></label>
+          <label
+            >模型 ID<input
+              v-model.trim="s.form.model"
+              @input="s.form.automatic=false"
+          /></label>
+          <label
+            >API Key · 按地址保存到系统凭据库<input
+              type="password"
+              autocomplete="off"
+              :disabled="s.form.clear"
+              v-model="s.form.key"
+              placeholder="留空保留已有密钥"
+          /></label>
+          <label
+            ><input type="checkbox" v-model="s.form.clear" />
+            清除当前地址的密钥</label
+          >
+          <label
+            ><input type="checkbox" v-model="s.form.automatic" />
+            转写后自动发送逐字稿并生成纪要</label
+          >
+          <footer>
+            <button @click="s.form={...defaults,key:'',clear:false}">
+              恢复默认</button
+            ><button class="end box" @click="save(true)">测试连接</button
+            ><button class="primary" @click="save()">保存</button>
+          </footer>
+        </template>
+        <template v-if="s.dialog==='name'"
+          ><input
+            v-model.trim="s.name"
+            @keyup.enter="s.name&&modify('rename')"
+          />
+          <footer>
+            <button
+              class="primary end"
+              @click="modify('rename')"
+              :disabled="!s.name"
+            >
+              保存
+            </button>
+          </footer></template
+        >
+        <template v-if="s.dialog==='summary'"
+          ><p>
+            {{s.config.base}} · {{s.config.model}}<br />仅发送文字，服务可能转发至上游。
+          </p>
+          <footer>
+            <button @click="modal('')">取消</button
+            ><button class="end box" @click="summary()">仅此一次</button
+            ><button class="primary" @click="summary(true)">
+              以后自动总结
+            </button>
+          </footer></template
+        >
+        <template v-if="s.dialog==='record'"
+          ><p>请先征得参会人员同意。仅采集麦克风声音。</p>
+          <footer>
+            <button class="end primary" @click="start">开始录音</button>
+          </footer></template
+        >
+        <template v-if="s.dialog==='remove'"
+          ><p>这将同时移除录音、逐字稿和纪要。</p>
+          <footer>
+            <button class="end red box" @click="modify('remove')">
+              确认移除
+            </button>
+          </footer></template
+        >
+        <template v-if="s.dialog==='rerun'"
+          ><p>成功后会替换原逐字稿、发言人姓名和纪要。</p>
+          <select v-model="s.count">
+            <option :value="-1">自动识别</option>
+            <option v-for="n in 12" :value="n">{{n}} 人</option>
+          </select>
+          <footer>
+            <button
+              class="end primary"
+              @click="job('转写中',()=>transcribe(s.count))"
+            >
+              开始转写
+            </button>
+          </footer></template
+        >
+      </fieldset>
+      <div class="warning" v-if="s.warn">{{s.warn}}</div>
+      <p v-if="s.phase">{{s.phase}}…</p>
+    </section>
+  </div>
+  <div v-if="s.notice" class="toast">{{s.notice}}</div>
+</div>
